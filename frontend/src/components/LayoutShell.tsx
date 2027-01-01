@@ -95,7 +95,7 @@ export function LayoutShell() {
                 setAuthErr('');
                 setLoginOpen(true);
               }}
-              title="Owner Login"
+              title="Admin Login"
             >
               <LogIn size={14} />
               <span className="auth-btn-label">Login</span>
