@@ -1,0 +1,20 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Secrets & local env
+.env
+.env.*
+backend/.env
+
+# Local SQLite database & compiled binaries
+backend/data/*.db*
+backend/*.exe*
+*.exe~
+
+# Frontend dependencies & Vite build output (embedded copies live in backend/web/dist/)
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo

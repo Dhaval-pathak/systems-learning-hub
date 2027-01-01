@@ -1,0 +1,14 @@
+services:
+  tracker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: god-level-tracker
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - DB_PATH=/app/data/learning.db
+    volumes:
+      - ./backend/data:/app/data
+    restart: unless-stopped
