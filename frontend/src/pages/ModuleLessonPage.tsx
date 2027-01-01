@@ -3,24 +3,22 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  HelpCircle,
   List,
+  RefreshCw,
   Save,
   Terminal,
 } from 'lucide-react';
+import { ChapterIndex } from '../components/ChapterIndex';
+import { ChapterReader, extractChapterHeadings } from '../components/ChapterReader';
 import { MermaidDiagram } from '../components/MermaidDiagram';
 import { useCourse, useRecordQuiz, useSaveNotes, useSection, useUpdateTopic } from '../hooks/useRoadmap';
 import { useTrackerStore } from '../store/useTrackerStore';
-import type { TopicStatus } from '../types/curriculum';
-
-const STATUS_OPTIONS: { value: TopicStatus; label: string }[] = [
-  { value: 'not_started', label: 'Untouched' },
-  { value: 'forgot', label: 'Need Refresh' },
-  { value: 'learning', label: 'Learning' },
-  { value: 'mastered', label: 'Mastered' },
-];
+import type { Topic } from '../types/curriculum';
 
 export function ModuleLessonPage() {
   const { courseId = 'systems-2027', sectionId = 'sec-00' } = useParams();
@@ -32,10 +30,10 @@ export function ModuleLessonPage() {
   const saveNotes = useSaveNotes();
   const recordQuiz = useRecordQuiz();
 
-  const { recordModuleVisit, expandedDeepDive, toggleDeepDive } = useTrackerStore();
+  const { recordModuleVisit } = useTrackerStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [expandedTopics, setExpandedTopics] = useState<Record<string, boolean>>({});
+  const [quizOpen, setQuizOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
   const [answers, setAnswers] = useState<Record<string, number>>({});
@@ -44,6 +42,7 @@ export function ModuleLessonPage() {
   useEffect(() => {
     recordModuleVisit(courseId, sectionId);
     setMobileMenuOpen(false);
+    setQuizOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [courseId, sectionId, recordModuleVisit]);
 
@@ -56,8 +55,8 @@ export function ModuleLessonPage() {
     }
   }, [data?.section.id, data?.section.userNotes]);
 
-  if (isLoading) return <div className="page-container">Loading module...</div>;
-  if (error || !data) return <div className="page-container">Failed to load module: {String(error)}</div>;
+  if (isLoading) return <div className="page-container">Loading chapter...</div>;
+  if (error || !data) return <div className="page-container">Failed to load chapter: {String(error)}</div>;
 
   const { section, topics, questions } = data;
   const allSections = courseData?.sections ?? [];
@@ -65,8 +64,52 @@ export function ModuleLessonPage() {
   const prevSec = idx > 0 ? allSections[idx - 1] : null;
   const nextSec = idx >= 0 && idx < allSections.length - 1 ? allSections[idx + 1] : null;
 
-  const isDeepOpen = Boolean(expandedDeepDive[section.id]);
+  const masteredCount = topics.filter((t) => t.status === 'mastered').length;
+  const isChapterComplete = topics.length > 0 && masteredCount === topics.length;
+  const isFlaggedRefresh = topics.some((t) => t.status === 'forgot');
   const isNotesDirty = notesDraft !== (section.userNotes ?? '');
+  const headings = extractChapterHeadings(section.deepDiveMd);
+
+  const handleToggleTopic = (topic: Topic) => {
+    const nextStatus = topic.status === 'mastered' ? 'not_started' : 'mastered';
+    updateTopic.mutate({
+      topicId: topic.id,
+      sectionId: section.id,
+      courseKey: courseId,
+      status: nextStatus,
+      confidence: nextStatus === 'mastered' ? 5 : 2,
+    });
+  };
+
+  const handleCompleteChapterAndNext = () => {
+    for (const t of topics) {
+      if (t.status !== 'mastered') {
+        updateTopic.mutate({
+          topicId: t.id,
+          sectionId: section.id,
+          courseKey: courseId,
+          status: 'mastered',
+          confidence: 5,
+        });
+      }
+    }
+    if (nextSec) {
+      navigate(`/courses/${courseId}/learn/${nextSec.id}`);
+    }
+  };
+
+  const handleToggleRefresh = () => {
+    const nextStatus = isFlaggedRefresh ? 'learning' : 'forgot';
+    if (topics[0]) {
+      updateTopic.mutate({
+        topicId: topics[0].id,
+        sectionId: section.id,
+        courseKey: courseId,
+        status: nextStatus,
+        confidence: nextStatus === 'forgot' ? 1 : 3,
+      });
+    }
+  };
 
   const handleSaveNotes = () => {
     saveNotes.mutate(
@@ -94,7 +137,7 @@ export function ModuleLessonPage() {
       {/* Desktop Sidebar */}
       <aside className="lesson-sidebar">
         <div className="sidebar-section-label">
-          {courseData?.course.title ?? 'Modules'} ({allSections.length})
+          {courseData?.course.title ?? 'Chapters'} ({allSections.length})
         </div>
         {allSections.map((s) => {
           const ts = s.topics ?? [];
@@ -121,7 +164,7 @@ export function ModuleLessonPage() {
         })}
       </aside>
 
-      {/* Mobile Compact Module Switcher Bar + Collapsible Drawer */}
+      {/* Mobile Compact Chapter Switcher */}
       <div className="mobile-module-bar">
         <button
           className="mobile-module-trigger"
@@ -163,268 +206,227 @@ export function ModuleLessonPage() {
         )}
       </div>
 
-      <div className="page-container">
-        <div className="section-header">
-          <div>
-            <div className="eyebrow">
-              <Link to="/">Courses</Link> / <Link to={`/courses/${courseId}`}>{courseId}</Link> / {section.timeRange}
-            </div>
-            <h1 className="page-title">{section.title}</h1>
-            <p className="page-subtitle">{section.subtitle}</p>
-          </div>
-
-          <div className="desktop-prev-next" style={{ display: 'flex', gap: 8 }}>
-            <button
-              className="btn btn-sm"
-              disabled={!prevSec}
-              onClick={() => prevSec && navigate(`/courses/${courseId}/learn/${prevSec.id}`)}
-            >
-              <ArrowLeft size={14} /> Prev
-            </button>
-            <button
-              className="btn btn-primary btn-sm"
-              disabled={!nextSec}
-              onClick={() => nextSec && navigate(`/courses/${courseId}/learn/${nextSec.id}`)}
-            >
-              Next <ArrowRight size={14} />
-            </button>
-          </div>
-        </div>
-
-        {/* 1. Architecture Visual Diagram */}
-        {section.mermaidDiagram && (
-          <MermaidDiagram chart={section.mermaidDiagram} title="Visual Flow & Architecture" />
-        )}
-
-        {/* 2. Calm 3-Bullet Mental Model + Optional Deep Dive Drawer */}
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <span className="kpi-label">Mental Model</span>
-            <button className="btn btn-sm" onClick={() => toggleDeepDive(section.id)}>
-              {isDeepOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              {isDeepOpen ? 'Hide Deep Dive' : 'Deep Dive'}
-            </button>
-          </div>
-
-          {section.mentalModelBullets?.length > 0 ? (
-            <ul className="mental-list">
-              {section.mentalModelBullets.map((b, i) => (
-                <li key={i}>{b}</li>
-              ))}
-            </ul>
-          ) : (
-            <p style={{ margin: '8px 0 0', fontSize: '0.91rem' }}>{section.mentalModel}</p>
-          )}
-
-          {section.connectionHint && (
-            <div style={{ marginTop: 10, fontSize: '0.82rem', color: 'var(--accent-teal)' }}>
-              {section.connectionHint}
-            </div>
-          )}
-
-          {section.cliWarmup && (
-            <div className="warmup-bar" title="1-line local CLI / cold-coding warmup">
-              <Terminal size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
-              <span>{section.cliWarmup}</span>
-            </div>
-          )}
-
-          {isDeepOpen && (
-            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-              <div style={{ marginBottom: 8, color: 'var(--text-primary)' }}>
-                <strong>Stack Tie-In:</strong> {section.stackTieIn}
+      <div className="page-container page-with-toc">
+        <div className="chapter-main-col">
+          <div className="section-header">
+            <div>
+              <div className="eyebrow">
+                <Link to="/">Courses</Link> / <Link to={`/courses/${courseId}`}>{courseId}</Link> / Chapter {section.orderIndex}
               </div>
-              <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'var(--font-sans)', margin: 0 }}>
-                {section.deepDiveMd}
-              </pre>
+              <h1 className="page-title">{section.title}</h1>
+              <p className="page-subtitle">{section.subtitle}</p>
             </div>
-          )}
-        </div>
 
-        {/* 3. Compact Subtopics Checklist */}
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="kpi-label" style={{ marginBottom: 6 }}>
-            Subtopics ({topics.filter((t) => t.status === 'mastered').length}/{topics.length} mastered)
+            <div className="desktop-prev-next" style={{ display: 'flex', gap: 8 }}>
+              <button
+                className="btn btn-sm"
+                disabled={!prevSec}
+                onClick={() => prevSec && navigate(`/courses/${courseId}/learn/${prevSec.id}`)}
+              >
+                <ArrowLeft size={14} /> Prev
+              </button>
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={!nextSec}
+                onClick={() => nextSec && navigate(`/courses/${courseId}/learn/${nextSec.id}`)}
+              >
+                Next <ArrowRight size={14} />
+              </button>
+            </div>
           </div>
 
-          {topics.map((topic) => {
-            const isOpen = Boolean(expandedTopics[topic.id]);
-            return (
-              <div key={topic.id} className="subtopic-row">
-                <div className="subtopic-head">
-                  <button
-                    onClick={() =>
-                      setExpandedTopics((prev) => ({ ...prev, [topic.id]: !prev[topic.id] }))
-                    }
-                    className="subtopic-toggle-btn"
-                  >
-                    {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                    <span>{topic.title}</span>
-                  </button>
+          {/* 1. Architecture Diagram */}
+          {section.mermaidDiagram && (
+            <MermaidDiagram chart={section.mermaidDiagram} title="System Diagram" />
+          )}
 
-                  <div className="status-pills">
-                    {STATUS_OPTIONS.map((opt) => (
+          {/* Mobile/Tablet Collapsible Chapter Index */}
+          <div className="chapter-toc-mobile-slot">
+            <ChapterIndex
+              headings={headings}
+              topics={topics}
+              onToggleTopic={handleToggleTopic}
+            />
+          </div>
+
+          {/* 2. Pure Book-Style Chapter Prose */}
+          <div className="card chapter-card" style={{ marginBottom: 18 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
+              <BookOpen size={16} color="var(--accent)" />
+              <span className="kpi-label" style={{ margin: 0 }}>Chapter Reading</span>
+            </div>
+
+            <ChapterReader content={section.deepDiveMd} />
+
+            {section.stackTieIn && (
+              <div className="chapter-callout" style={{ marginTop: 18 }}>
+                <strong>Where This Connects to Real Engineering:</strong> {section.stackTieIn}
+              </div>
+            )}
+
+            {section.cliWarmup && (
+              <div className="warmup-bar" title="Try it locally">
+                <Terminal size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
+                <span>{section.cliWarmup}</span>
+              </div>
+            )}
+
+            {/* Clean Chapter Completion Footer */}
+            <div className="chapter-completion-bar">
+              <button
+                className={`btn btn-sm ${isFlaggedRefresh ? 'status-btn active-forgot' : ''}`}
+                onClick={handleToggleRefresh}
+              >
+                <RefreshCw size={14} /> {isFlaggedRefresh ? 'Flagged for Review' : 'Flag for Review'}
+              </button>
+
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={handleCompleteChapterAndNext}
+              >
+                <CheckCircle2 size={14} />
+                {isChapterComplete
+                  ? nextSec
+                    ? 'Completed · Next Chapter →'
+                    : 'Chapter Completed'
+                  : nextSec
+                    ? 'Complete Chapter & Next →'
+                    : 'Mark Chapter Complete'}
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Optional Collapsible Applied Check (Never Interrupts Reading) */}
+          {questions.length > 0 && (
+            <div className="card" style={{ marginBottom: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <HelpCircle size={16} color="var(--accent)" />
+                  <strong>Test Yourself ({questions.length} Applied Scenarios)</strong>
+                  {section.quizTotal > 0 && (
+                    <span className="badge badge-mastered">
+                      Best: {section.quizBestScore}/{section.quizTotal}
+                    </span>
+                  )}
+                </div>
+                <button className="btn btn-sm" onClick={() => setQuizOpen((v) => !v)}>
+                  {quizOpen ? 'Hide Check' : 'Start Check'}
+                </button>
+              </div>
+
+              {quizOpen && (
+                <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+                  {questions.map((q, qi) => {
+                    const chosen = answers[q.id];
+                    return (
+                      <div key={q.id} style={{ marginBottom: 16 }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.91rem', marginBottom: 8 }}>
+                          {qi + 1}. {q.question}
+                        </div>
+                        {q.options.map((opt, oi) => {
+                          let cls = 'quiz-option';
+                          if (quizSubmitted) {
+                            if (oi === q.correctIndex) cls += ' correct';
+                            else if (chosen === oi) cls += ' wrong';
+                          } else if (chosen === oi) {
+                            cls += ' selected';
+                          }
+                          return (
+                            <button
+                              key={oi}
+                              className={cls}
+                              disabled={quizSubmitted}
+                              onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: oi }))}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                        {quizSubmitted && (
+                          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', padding: '8px 10px', background: 'var(--bg-elevated)', borderRadius: 6 }}>
+                            <strong>Explanation:</strong> {q.explanation}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    {!quizSubmitted ? (
                       <button
-                        key={opt.value}
-                        className={`status-btn ${topic.status === opt.value ? `active-${opt.value}` : ''}`}
-                        onClick={() =>
-                          updateTopic.mutate({
-                            topicId: topic.id,
-                            sectionId: section.id,
-                            courseKey: courseId,
-                            status: opt.value,
-                            confidence: opt.value === 'mastered' ? 5 : opt.value === 'forgot' ? 1 : topic.confidence,
-                          })
-                        }
+                        className="btn btn-primary"
+                        disabled={Object.keys(answers).length < questions.length}
+                        onClick={handleQuizSubmit}
                       >
-                        {opt.label}
+                        <CheckCircle2 size={15} /> Submit ({Object.keys(answers).length}/{questions.length})
                       </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div style={{ fontSize: '0.83rem', color: 'var(--text-muted)', marginTop: 6, paddingLeft: 24 }}>
-                  {topic.summary}
-                </div>
-
-                {isOpen && (
-                  <div style={{ marginTop: 10, paddingLeft: 24, fontSize: '0.86rem' }}>
-                    <div style={{ marginBottom: 6 }}>
-                      <strong>How it works:</strong> {topic.keyDetails}
-                    </div>
-                    <div style={{ color: 'var(--status-forgot)', marginBottom: 6 }}>
-                      <strong>Production failure:</strong> {topic.prodFailure}
-                    </div>
-                    {topic.codeSnippet && (
-                      <pre className="code-block">
-                        <code>{topic.codeSnippet}</code>
-                      </pre>
+                    ) : (
+                      <button
+                        className="btn"
+                        onClick={() => {
+                          setAnswers({});
+                          setQuizSubmitted(false);
+                        }}
+                      >
+                        Retry Check
+                      </button>
                     )}
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* 4. Knowledge Check — 5 Questions */}
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-            <div>
-              <div className="kpi-label">Knowledge Check · {questions.length} Questions</div>
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                Test active recall before moving to the next module.
-              </div>
-            </div>
-            {section.quizTotal > 0 && (
-              <span className="badge badge-mastered">
-                Best: {section.quizBestScore}/{section.quizTotal}
-              </span>
-            )}
-          </div>
-
-          {questions.map((q, qi) => {
-            const chosen = answers[q.id];
-            return (
-              <div key={q.id} style={{ marginBottom: 16 }}>
-                <div style={{ fontWeight: 600, fontSize: '0.91rem', marginBottom: 8 }}>
-                  {qi + 1}. {q.question}
                 </div>
-                {q.options.map((opt, oi) => {
-                  let cls = 'quiz-option';
-                  if (quizSubmitted) {
-                    if (oi === q.correctIndex) cls += ' correct';
-                    else if (chosen === oi) cls += ' wrong';
-                  } else if (chosen === oi) {
-                    cls += ' selected';
-                  }
-                  return (
-                    <button
-                      key={oi}
-                      className={cls}
-                      disabled={quizSubmitted}
-                      onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: oi }))}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-                {quizSubmitted && (
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', padding: '8px 10px', background: 'var(--bg-elevated)', borderRadius: 6 }}>
-                    <strong>Explanation:</strong> {q.explanation}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {questions.length > 0 && (
-            <div style={{ display: 'flex', gap: 10 }}>
-              {!quizSubmitted ? (
-                <button
-                  className="btn btn-primary"
-                  disabled={Object.keys(answers).length < questions.length}
-                  onClick={handleQuizSubmit}
-                >
-                  <CheckCircle2 size={15} /> Submit ({Object.keys(answers).length}/{questions.length})
-                </button>
-              ) : (
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setAnswers({});
-                    setQuizSubmitted(false);
-                  }}
-                >
-                  Retry Quiz
-                </button>
               )}
             </div>
           )}
-        </div>
 
-        {/* 5. Personal Notes */}
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span className="kpi-label">Your Quick Notes (No Hand-Waving)</span>
-            {savedNotice && <span style={{ fontSize: '0.78rem', color: 'var(--status-mastered)' }}>{savedNotice}</span>}
+          {/* 4. Personal Notes */}
+          <div className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <span className="kpi-label">Your Chapter Notes</span>
+              {savedNotice && <span style={{ fontSize: '0.78rem', color: 'var(--status-mastered)' }}>{savedNotice}</span>}
+            </div>
+            <textarea
+              className="notes-textarea"
+              value={notesDraft}
+              onChange={(e) => setNotesDraft(e.target.value)}
+              placeholder="Write down key takeaways, mental models, or questions in your own words..."
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={!isNotesDirty || saveNotes.isPending}
+                onClick={handleSaveNotes}
+              >
+                <Save size={14} /> {saveNotes.isPending ? 'Saving...' : 'Save Notes'}
+              </button>
+            </div>
           </div>
-          <textarea
-            className="notes-textarea"
-            value={notesDraft}
-            onChange={(e) => setNotesDraft(e.target.value)}
-            placeholder="Summarize how this works in your own words..."
-          />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+
+          {/* Mobile Bottom Prev / Next Bar */}
+          <div className="mobile-lesson-pager">
             <button
-              className="btn btn-primary btn-sm"
-              disabled={!isNotesDirty || saveNotes.isPending}
-              onClick={handleSaveNotes}
+              className="btn"
+              style={{ flex: 1, justifyContent: 'center' }}
+              disabled={!prevSec}
+              onClick={() => prevSec && navigate(`/courses/${courseId}/learn/${prevSec.id}`)}
             >
-              <Save size={14} /> {saveNotes.isPending ? 'Saving...' : 'Save Notes'}
+              <ArrowLeft size={15} /> Previous
+            </button>
+            <button
+              className="btn btn-primary"
+              style={{ flex: 1, justifyContent: 'center' }}
+              disabled={!nextSec}
+              onClick={() => nextSec && navigate(`/courses/${courseId}/learn/${nextSec.id}`)}
+            >
+              Next <ArrowRight size={15} />
             </button>
           </div>
         </div>
 
-        {/* Mobile Bottom Prev / Next Bar */}
-        <div className="mobile-lesson-pager">
-          <button
-            className="btn"
-            style={{ flex: 1, justifyContent: 'center' }}
-            disabled={!prevSec}
-            onClick={() => prevSec && navigate(`/courses/${courseId}/learn/${prevSec.id}`)}
-          >
-            <ArrowLeft size={15} /> Previous
-          </button>
-          <button
-            className="btn btn-primary"
-            style={{ flex: 1, justifyContent: 'center' }}
-            disabled={!nextSec}
-            onClick={() => nextSec && navigate(`/courses/${courseId}/learn/${nextSec.id}`)}
-          >
-            Next <ArrowRight size={15} />
-          </button>
-        </div>
+        {/* Desktop Floating Right-Side Index */}
+        <ChapterIndex
+          headings={headings}
+          topics={topics}
+          onToggleTopic={handleToggleTopic}
+        />
       </div>
     </div>
   );

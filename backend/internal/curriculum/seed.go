@@ -16,7 +16,7 @@ func SeedCourses() []Course {
 
 func SeedSections() []Section {
 	const cID = "course-systems-2027"
-	return []Section{
+	sections := []Section{
 		{
 			ID:         "sec-00",
 			CourseID:   cID,
@@ -1019,4 +1019,9 @@ Pick 1 dark area adjacent to your daily work, stay there until you can explain i
 			},
 		},
 	}
+
+	for i := range sections {
+		sections[i].DeepDiveMD = loadChapter(sections[i].ID, sections[i].DeepDiveMD)
+	}
+	return sections
 }
