@@ -43,7 +43,7 @@ export function MermaidDiagram({ chart, title = 'Architecture Diagram' }: Props)
               secondaryColor: '#16262e',
               tertiaryColor: '#21262d',
               fontFamily: 'Inter, sans-serif',
-              fontSize: '13px',
+              fontSize: '12.5px',
             }
           : {
               darkMode: false,
@@ -56,13 +56,13 @@ export function MermaidDiagram({ chart, title = 'Architecture Diagram' }: Props)
               secondaryColor: '#e6f4f1',
               tertiaryColor: '#eaeef2',
               fontFamily: 'Inter, sans-serif',
-              fontSize: '13px',
+              fontSize: '12.5px',
             },
         flowchart: {
           htmlLabels: false,
           useMaxWidth: true,
           curve: 'basis',
-          padding: 18,
+          padding: 24,
           nodeSpacing: 45,
           rankSpacing: 55,
         },
