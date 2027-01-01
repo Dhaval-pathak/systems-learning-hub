@@ -157,13 +157,13 @@ export function LayoutShell() {
         </NavLink>
       </nav>
 
-      {/* Owner Login Modal (Navbar Triggered) */}
+      {/* Admin Login Modal (Navbar Triggered) */}
       {loginOpen && (
         <div className="modal-backdrop" onClick={() => setLoginOpen(false)}>
           <div className="modal-box" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
-                <Lock size={16} color="var(--accent)" /> Owner Login
+                <Lock size={16} color="var(--accent)" /> Admin Login
               </span>
               <button className="icon-btn" onClick={() => setLoginOpen(false)}>
                 <X size={16} />

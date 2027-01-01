@@ -19,7 +19,14 @@ export function MermaidDiagram({ chart, title = 'Architecture Diagram' }: Props)
     let cancelled = false;
     async function renderChart() {
       if (!chart.trim()) return;
+      if (document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+      if (cancelled) return;
+
       const isDark = theme === 'dark';
+      const normalizedChart = chart.replace(/<br\s*\/?>/gi, '\n');
+
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'loose',
@@ -32,6 +39,7 @@ export function MermaidDiagram({ chart, title = 'Architecture Diagram' }: Props)
               primaryTextColor: '#e6edf3',
               primaryBorderColor: '#58a6ff',
               lineColor: '#8b949e',
+              edgeLabelBackground: '#161b22',
               secondaryColor: '#16262e',
               tertiaryColor: '#21262d',
               fontFamily: 'Inter, sans-serif',
@@ -44,17 +52,25 @@ export function MermaidDiagram({ chart, title = 'Architecture Diagram' }: Props)
               primaryTextColor: '#1f2328',
               primaryBorderColor: '#0969da',
               lineColor: '#57606a',
+              edgeLabelBackground: '#f8fafc',
               secondaryColor: '#e6f4f1',
               tertiaryColor: '#eaeef2',
               fontFamily: 'Inter, sans-serif',
               fontSize: '13px',
             },
-        flowchart: { curve: 'basis', padding: 12 },
+        flowchart: {
+          htmlLabels: false,
+          useMaxWidth: true,
+          curve: 'basis',
+          padding: 18,
+          nodeSpacing: 45,
+          rankSpacing: 55,
+        },
       });
 
       try {
         const renderId = `mmd_${uid}_${theme}_${Math.random().toString(36).slice(2, 7)}`;
-        const result = await mermaid.render(renderId, chart);
+        const result = await mermaid.render(renderId, normalizedChart);
         if (!cancelled) {
           setSvg(result.svg);
           setErr('');

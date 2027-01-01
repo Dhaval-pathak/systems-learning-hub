@@ -79,7 +79,7 @@ func main() {
 
 	authMgr := api.NewAuthManagerFromEnv()
 	if !authMgr.Configured() {
-		log.Println("info: ADMIN_PASSWORD not set; guests use localStorage and Owner Login is disabled")
+		log.Println("info: ADMIN_PASSWORD not set; guests use localStorage and Admin Login is disabled")
 	}
 
 	mux := http.NewServeMux()
