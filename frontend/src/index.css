@@ -465,6 +465,10 @@ pre {
   height: auto;
 }
 
+.mermaid-svg-wrap foreignObject {
+  overflow: visible;
+}
+
 .mental-list {
   margin: 8px 0 0;
   padding-left: 18px;

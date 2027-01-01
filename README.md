@@ -6,7 +6,7 @@ Multi-course, mobile-friendly learning platform built with **Go**, **Embedded Pu
 - **Engineering Rules:** [AGENTS.md](./AGENTS.md)
 
 ## Key Features
-- **Open Catalog + Navbar Owner Login:**
+- **Open Catalog + Navbar Admin Login:**
   - Visitors open `/` immediately with zero login gate and track progress in browser `localStorage`.
   - Click **Login** in the top navbar to sign in as Owner (`bcrypt` + signed `HttpOnly` cookie) for cross-device SQLite persistence.
 - **Zero External Database + Heroku Persistence:**
