@@ -36,3 +36,7 @@ heroku stack:set container
 heroku config:set ADMIN_PASSWORD="your-strong-password" AUTH_SECRET="long-random-secret" SYNC_GIST_ID="your-gist-id" GITHUB_TOKEN="ghp_xxx"
 git push heroku main
 ```
+
+## CI/CD (GitHub Actions)
+- **Pull Requests to `main`:** Automatically runs frontend TypeScript/Vite build, Go unit tests (`go test -count=1 -v ./...`), and `Dockerfile` build validation via [ci-cd.yml](.github/workflows/ci-cd.yml).
+- **Merges / Pushes to `main`:** Automatically builds and releases the Docker image to Heroku and verifies `/api/health` (requires `HEROKU_API_KEY` in GitHub Repository Secrets).
