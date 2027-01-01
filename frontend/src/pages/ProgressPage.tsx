@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Download, Lock, LogOut, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowRight, Download, RefreshCw, Upload } from 'lucide-react';
 import { apiClient } from '../api/client';
 import {
   useAuthState,
@@ -8,8 +8,6 @@ import {
   useCourses,
   useForceSync,
   useImportBackup,
-  useOwnerLogin,
-  useOwnerLogout,
   useUpdateTopic,
 } from '../hooks/useRoadmap';
 import { useTrackerStore } from '../store/useTrackerStore';
@@ -17,8 +15,6 @@ import type { ExportBundle } from '../types/curriculum';
 
 export function ProgressPage() {
   const { data: auth } = useAuthState();
-  const loginMutation = useOwnerLogin();
-  const logoutMutation = useOwnerLogout();
   const syncMutation = useForceSync();
 
   const { data: courses } = useCourses();
@@ -30,8 +26,6 @@ export function ProgressPage() {
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [syncMsg, setSyncMsg] = useState('');
-  const [password, setPassword] = useState('');
-  const [authErr, setAuthErr] = useState('');
 
   const sections = courseDetail?.sections ?? [];
   const allTopics = sections.flatMap((s) =>
@@ -44,24 +38,6 @@ export function ProgressPage() {
   const masteryPct = allTopics.length ? Math.round((masteredCount / allTopics.length) * 100) : 0;
 
   const quizzesPassed = sections.filter((s) => s.quizTotal > 0 && s.quizBestScore >= 4).length;
-
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthErr('');
-    loginMutation.mutate(password, {
-      onSuccess: () => {
-        setPassword('');
-        setSyncMsg('Signed in! Your progress is now synced.');
-      },
-      onError: (err) => setAuthErr(err instanceof Error ? err.message : 'Invalid password'),
-    });
-  };
-
-  const handleLogout = () => {
-    logoutMutation.mutate(undefined, {
-      onSuccess: () => setSyncMsg('Signed out.'),
-    });
-  };
 
   const handleManualSync = () => {
     syncMutation.mutate(undefined, {
@@ -101,14 +77,19 @@ export function ProgressPage() {
     <div className="page-wide">
       <div className="section-header">
         <div>
-          <div className="eyebrow">PROFILE &amp; PROGRESS</div>
-          <h1 className="page-title">Profile &amp; Gap Queue</h1>
+          <div className="eyebrow">PROGRESS TRACKER</div>
+          <h1 className="page-title">Mastery &amp; Gap Queue</h1>
           <p className="page-subtitle">
-            Track mastery across modules, drill topics needing a refresh, and manage your account.
+            Track mastery across modules, drill topics needing a refresh, and export backups.
           </p>
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {auth?.authenticated && auth.gistSyncEnabled && (
+            <button className="btn btn-sm" onClick={handleManualSync} disabled={syncMutation.isPending}>
+              <RefreshCw size={14} /> {syncMutation.isPending ? 'Syncing...' : 'Sync'}
+            </button>
+          )}
           <button className="btn btn-sm" onClick={handleExport}>
             <Download size={14} /> Export
           </button>
@@ -124,67 +105,6 @@ export function ProgressPage() {
           />
         </div>
       </div>
-
-      {/* Clean Owner Login Card (shown only when backend supports login) */}
-      {auth?.backendReachable && (auth.authenticated || auth.authConfigured) && (
-        <div className="card" style={{ marginBottom: 18 }}>
-          {auth.authenticated ? (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <ShieldCheck size={18} color="var(--status-mastered)" />
-                <div>
-                  <strong>Signed in as Owner</strong>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    Your notes, quiz scores, and progress save automatically across devices.
-                  </div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                {auth.gistSyncEnabled && (
-                  <button className="btn btn-sm" onClick={handleManualSync} disabled={syncMutation.isPending}>
-                    <RefreshCw size={14} /> {syncMutation.isPending ? 'Syncing...' : 'Sync Now'}
-                  </button>
-                )}
-                <button className="btn btn-sm" onClick={handleLogout} disabled={logoutMutation.isPending}>
-                  <LogOut size={14} /> Sign Out
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Lock size={16} color="var(--accent)" />
-                  <strong>Owner Login</strong>
-                </div>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 3 }}>
-                  Sign in to sync your personal progress across devices.
-                </div>
-              </div>
-
-              <form onSubmit={handleLogin} className="login-form">
-                <input
-                  type="password"
-                  className="input"
-                  placeholder="Enter password..."
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-                <button className="btn btn-primary" type="submit" disabled={loginMutation.isPending}>
-                  {loginMutation.isPending ? 'Signing in...' : 'Sign In'}
-                </button>
-              </form>
-            </div>
-          )}
-
-          {authErr && (
-            <div style={{ color: 'var(--status-forgot)', fontSize: '0.82rem', marginTop: 8 }}>
-              {authErr}
-            </div>
-          )}
-        </div>
-      )}
 
       {syncMsg && (
         <div className="card" style={{ marginBottom: 16, borderColor: 'var(--accent-teal)' }}>
